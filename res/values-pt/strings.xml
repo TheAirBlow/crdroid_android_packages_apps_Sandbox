@@ -43,11 +43,7 @@
     <string name="lock_app_title">Bloquear aplicativo</string>
     <string name="lock_app_description">Exigir autenticação para abrir este aplicativo</string>
     <string name="hide_app_title">Esconder Aplicativo</string>
-    <string name="hide_app_description_off">Esconder do launcher, outros aplicativos, iniciar atividades e silenciar notificações</string>
-    <string name="hide_app_description_on">Oculto do launcher e de todos os outros aplicativos, a atividade inicia bloqueada e as notificações silenciadas</string>
     <string name="hide_from_launcher_title">Ocultar do launcher</string>
-    <string name="hide_from_launcher_description_off">Ocultar este ícone de aplicativo da tela inicial e da gaveta de aplicativos</string>
-    <string name="hide_from_launcher_description_on">Oculto da gaveta de aplicativos na tela inicial (inicia e as notificações permanecem abertas)</string>
     <string name="hide_settings_title">Opções de Aplicativos Ocultos</string>
     <string name="isolate_app_title">Isolar aplicativo</string>
     <string name="isolate_app_description">Isolar de outros aplicativos, restringir permissões e configurações</string>

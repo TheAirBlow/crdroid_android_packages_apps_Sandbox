@@ -44,29 +44,27 @@
     <string name="action_lock">Блокировать</string>
     <string name="action_hide">Сткрыть</string>
     <string name="action_isolate">Изолировать</string>
-    <string name="lock_app_title">Заблокировать приложение</string>
-    <string name="lock_app_description">Требуется аутентификация для открытия этого приложения</string>
-    <string name="hide_app_title">Скрыть приложение</string>
-    <string name="hide_app_description_off">Скрыть с главного экрана, других приложений и подделывать источник установки</string>
-    <string name="hide_app_description_on">Скрыто от всех приложений, источник установки подделан, операции запуска заблокированы</string>
-    <string name="hide_from_launcher_title">Скрыть с главного экрана</string>
-    <string name="hide_from_launcher_description_off">Скрыть это приложение с главного экрана и в меню приложений</string>
-    <string name="hide_from_launcher_description_on">Скрыто в меню приложений на главном экране (запуск и уведомления по-прежнему доступны)</string>
-    <string name="hide_settings_title">Параметры скрытия приложений</string>
+    <string name="lock_app_title">Блокировать приложение</string>
+    <string name="lock_app_description">Запрашивать PIN-код, пароль или графический ключ при открытии</string>
+    <string name="hide_app_title">Скрыть от других приложений</string>
+    <string name="hide_keep_notifications_title">Оставлять уведомления</string>
+    <string name="hide_keep_notifications_description">Показывать уведомления этого приложения в шторке, а не во входящих Sandbox</string>
+    <string name="hide_from_launcher_title">Скрыть из лаунчера</string>
+    <string name="hide_settings_title">Скрытие</string>
     <string name="isolate_app_title">Изолировать приложение</string>
-    <string name="isolate_app_description">Изолировать от других приложений, ограничить права доступа и настройки</string>
+    <string name="isolate_app_description">Скрыть от Play Маркета (он перестанет обновлять приложение) и от установленных пользователем приложений. Приложения YouTube, ReVanced и microG остаются видны другим приложениям</string>
 
     <!-- Sandbox sub-settings -->
-    <string name="sandbox_options_title">Настройки песочницы</string>
+    <string name="sandbox_options_title">Изоляция</string>
     <string name="restrict_internet_title">Ограничить доступ в интернет</string>
-    <string name="restrict_internet_description">Запретить доступ к сети из этого приложения</string>
+    <string name="restrict_internet_description">Запретить приложению любой доступ к сети. Приложение будет перезапущено</string>
     <string name="restrict_storage_title">Ограничить хранилище</string>
-    <string name="restrict_storage_description">Запретить доступ к внешнему хранилищу</string>
+    <string name="restrict_storage_description">Запретить доступ к общему хранилищу. Приложение будет перезапущено</string>
     <string name="data_isolation_title">Принудительная изоляция данных</string>
-    <string name="data_isolation_description">Запретить доступ к данным других приложений\u0027</string>
+    <string name="data_isolation_description">Запретить доступ к данным других приложений. Приложение будет перезапущено</string>
 
     <!-- Spoof settings -->
-    <string name="spoof_settings_title">Настройки подмены</string>
+    <string name="spoof_settings_title">Подмена настроек</string>
     <string name="spoof_dev_settings_title">Подмена настроек для разработчика</string>
     <string name="spoof_dev_settings_description">Скрыть параметры разработчика, статус отладки ADB и USB для этого приложения</string>
     <string name="spoof_adb_enabled">ADB</string>
@@ -80,7 +78,7 @@
     <string name="spoof_verify_apps_usb">Проверка приложения по USB</string>
     <string name="spoof_verify_apps_usb_description">Сообщать, что проверка приложения, при установке по USB, отключена</string>
     <string name="spoof_accessibility">Специальные возможности</string>
-    <string name="spoof_accessibility_description">Сообщать, что специальные возможности отключены</string>
+    <string name="spoof_accessibility_description">Сообщать, что специальные возможности отключены. Сервисы специальных возможностей, включая TalkBack, перестанут работать в этом приложении</string>
     <string name="spoof_count_format">%d настроек подменены</string>
 
     <!-- Notifications tab -->
@@ -111,7 +109,7 @@
     <string name="pin_title_create">Создание PIN</string>
     <string name="pin_title_confirm">Подтвердите PIN</string>
     <string name="pin_title_enter">Введите PIN</string>
-    <string name="pin_prompt_create">Придумайте 4-значный PIN</string>
+    <string name="pin_prompt_create">Придумайте PIN-код из 4–16 цифр</string>
     <string name="pin_prompt_confirm">Повторно введите свой PIN</string>
     <string name="pin_prompt_unlock">Введите PIN, чтобы разблокировать приватные приложения</string>
     <string name="pin_error_mismatch">PIN-коды не совпадают. Попробуйте ещё раз или вернитесь назад.</string>
@@ -151,7 +149,7 @@
     <string name="setup_title">Защитите свои приватные приложения</string>
     <string name="setup_description">Выберите, как вы хотите защитить свои скрытые приложения</string>
     <string name="setup_pin_title">PIN</string>
-    <string name="setup_pin_description">4-значный код</string>
+    <string name="setup_pin_description">От 4 до 16 цифр</string>
     <string name="setup_password_title">Пароль</string>
     <string name="setup_password_description">Буквенно-цифровой пароль</string>
     <string name="setup_pattern_title">Графический ключ</string>
@@ -187,12 +185,12 @@
     <string name="settings_title">Настройки</string>
     <string name="settings_security_title">Безопасность приватных приложений</string>
     <string name="settings_current_lock_type">Текущий тип блокировки</string>
-    <string name="settings_lock_type_pin">4-значный PIN</string>
+    <string name="settings_lock_type_pin">PIN-код</string>
     <string name="settings_lock_type_password">Пароль</string>
     <string name="settings_lock_type_pattern">Графический ключ</string>
     <string name="settings_lock_type_none">Не установлен</string>
     <string name="settings_use_pin">Использовать PIN</string>
-    <string name="settings_use_pin_summary">4-значный код</string>
+    <string name="settings_use_pin_summary">От 4 до 16 цифр</string>
     <string name="settings_use_password">Использовать пароль</string>
     <string name="settings_use_password_summary">Буквенно-цифровой пароль</string>
     <string name="settings_use_pattern">Использовать графический ключ</string>
@@ -219,12 +217,12 @@
     <string name="settings_behavior_screen_off">Блокировка при выключении экране</string>
     <string name="settings_behavior_screen_off_summary">Остаётся разблокированным при переключении приложений. Блокируется при отключении экрана</string>
     <string name="settings_behavior_on_kill">Блокировка только после завершения</string>
-    <string name="settings_behavior_on_kill_summary">Остаётся разблокированным до тех пор, пока песочница не будет принудительно закрыта</string>
+    <string name="settings_behavior_on_kill_summary">Разблокированное приложение остаётся разблокированным, пока его не закроют</string>
 
     <string name="settings_private_behavior_title">Поведение закрытого раздела</string>
     <string name="settings_private_behavior_summary">Управление блокировкой раздела приватных приложений</string>
     <string name="settings_private_on_leave">Свернуть при выходе</string>
-    <string name="settings_private_on_leave_summary">Сворачивание и блокировка при выходе из приложения-песочницы</string>
+    <string name="settings_private_on_leave_summary">Сворачивать и блокировать через 30 секунд после выхода из Песочницы</string>
     <string name="settings_private_timeout">Сворачивание по истечении таймаута</string>
     <string name="settings_private_timeout_summary">Сворачивание через %d сек. после выхода из приложения</string>
 
@@ -263,4 +261,24 @@
     <string name="verify_pin_prompt">Введите свой текущий PIN, чтобы изменить безопасность</string>
     <string name="verify_password_prompt">Введите свой текущий пароль, чтобы изменить безопасность</string>
     <string name="verify_pattern_prompt">Нарисуйте свой текущий графический ключ, чтобы изменить безопасность</string>
+    <string name="lock_options_title">Блокировка</string>
+    <string name="lock_notifications_title">Блокировать уведомления</string>
+    <string name="lock_notifications_description">Скрывать текст уведомлений этого приложения, пока оно не разблокировано</string>
+    <string name="lock_notifications_requires_lock">Сначала включите блокировку приложения</string>
+    <string name="hide_from_launcher_description">Убрать значок с главного экрана и из меню приложений. Приложение продолжит работать и показывать уведомления</string>
+    <string name="hide_from_launcher_included">Входит в «Скрыть от других приложений»</string>
+    <string name="hide_app_description">Установленные вами приложения не смогут его найти или открыть, а системные списки, например меню «Поделиться», список приложений в Настройках и статистика использования, его не покажут. Уведомления попадут во входящие Песочницы</string>
+    <string name="action_app_info">О приложении</string>
+    <string name="section_system_apps">Системные приложения</string>
+    <string name="settings_hidden_apps_title">Скрытые приложения</string>
+    <string name="visibility_allowlist_title">Кто видит скрытые приложения</string>
+    <string name="visibility_allowlist_summary">Сервисы Google Play и другие приложения, без которых скрытые приложения не работают</string>
+    <string name="visibility_allowlist_explanation">Скрытые приложения не видны установленным вами приложениям. Системные приложения, например Настройки, могут открыть скрытое приложение по имени, поэтому страница «О приложении», разрешения и настройки уведомлений работают, но в списках его нет.\n\nПриложения из этого списка видят скрытые приложения везде. Сервисы Google Play и Play Маркет проверяют каждое обращающееся к ним приложение, поэтому без них скрытые приложения, которые их используют, перестанут работать.</string>
+    <string name="visibility_allowlist_add">Добавить</string>
+    <string name="visibility_allowlist_reset">Сбросить</string>
+    <string name="visibility_allowlist_empty">Список пуст. Скрытые приложения видит только система</string>
+    <string name="visibility_allowlist_not_installed">%1$s (не установлено)</string>
+    <string name="visibility_allowlist_remove">Убрать</string>
+    <string name="notifications_inbox_summary">Уведомления скрытых приложений</string>
+    <string name="action_clear_all">Очистить всё</string>
 </resources>

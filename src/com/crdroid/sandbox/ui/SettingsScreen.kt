@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +80,8 @@ fun SettingsScreen(
     onSetupRecovery: () -> Unit,
     onForgotPassword: () -> Unit,
     onBackupAppList: () -> Unit,
-    onRestoreAppList: () -> Unit
+    onRestoreAppList: () -> Unit,
+    onOpenVisibilityAllowlist: () -> Unit
 ) {
     val timeoutOptions = listOf(
         15 to stringResource(R.string.timeout_15s),
@@ -140,6 +142,19 @@ fun SettingsScreen(
                     onChangeBehavior = onChangePrivateBehavior,
                     onChangeTimeout = onChangePrivateTimeout
                 )
+            }
+
+            item {
+                PreferenceGroup(title = stringResource(R.string.settings_hidden_apps_title)) {
+                    item {
+                        ClickablePreference(
+                            title = stringResource(R.string.visibility_allowlist_title),
+                            summary = stringResource(R.string.visibility_allowlist_summary),
+                            icon = Icons.Rounded.Visibility,
+                            onClick = onOpenVisibilityAllowlist
+                        )
+                    }
+                }
             }
 
             item {

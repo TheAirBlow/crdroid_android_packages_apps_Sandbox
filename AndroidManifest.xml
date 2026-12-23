@@ -37,7 +37,7 @@
         </activity>
         
         <activity
-            android:exported="true"
+            android:exported="false"
             android:process=":auth"
             android:name="com.crdroid.sandbox.AuthenticateActivity"
             android:excludeFromRecents="true"

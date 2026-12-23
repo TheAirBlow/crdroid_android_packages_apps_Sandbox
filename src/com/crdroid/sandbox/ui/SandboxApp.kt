@@ -20,16 +20,20 @@ package com.crdroid.sandbox.ui
 import android.app.AxSandboxManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.provider.Settings
+import android.text.format.DateUtils
 import android.util.IconDrawableFactory
 import android.util.Log
 import android.util.LruCache
@@ -77,6 +81,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -84,8 +89,8 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.Adb
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeveloperMode
@@ -94,6 +99,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.HideSource
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Notifications
@@ -113,8 +119,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconToggleButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -164,6 +168,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -172,31 +178,22 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.crdroid.sandbox.R
-import com.crdroid.sandbox.ui.components.BasePreference
 import com.crdroid.sandbox.ui.components.ClickablePreference
 import com.crdroid.sandbox.ui.components.CountChip
 import com.crdroid.sandbox.ui.components.EmptyState
 import com.crdroid.sandbox.ui.components.PreferenceGroup
-import com.crdroid.sandbox.ui.components.PreferenceGroupTitle
-import com.crdroid.sandbox.ui.components.PreferencePosition
 import com.crdroid.sandbox.ui.components.ProvideIconStyle
-import com.crdroid.sandbox.ui.components.ProvidePosition
 import com.crdroid.sandbox.ui.components.SandboxBottomSheet
 import com.crdroid.sandbox.ui.components.SandboxIconButton
+import com.crdroid.sandbox.ui.components.SandboxSwitch
 import com.crdroid.sandbox.ui.components.SandboxTextButton
 import com.crdroid.sandbox.ui.components.SandboxTonalButton
 import com.crdroid.sandbox.ui.components.SearchField
-import com.crdroid.sandbox.ui.components.SettingsList
-import com.crdroid.sandbox.ui.components.SettingsScaffold
 import com.crdroid.sandbox.ui.components.SwitchPreference
-import com.crdroid.sandbox.ui.components.preferenceShape
 import com.crdroid.sandbox.ui.components.rememberClickSound
 import com.crdroid.sandbox.ui.theme.segmented
 import com.android.internal.app.HiddenNotificationInfo
 import com.android.internal.app.IHiddenNotificationListener
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.OptIn
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -204,6 +201,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val TAG = "SandboxApp"
@@ -330,7 +329,6 @@ fun SandboxApp(
     }
     val isLoading = apps.isEmpty()
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var selectedApp by remember { mutableStateOf<AppInfo?>(null) }
 
     val pagerState = rememberPagerState(
         initialPage = selectedTabIndex,
@@ -350,12 +348,7 @@ fun SandboxApp(
     BackHandler(enabled = isVaultMultiSelect) {
         vaultToolbarState.clearSelection()
     }
-    val reloadApps: () -> Unit = {
-        refreshKey++
-        selectedApp?.let { selected ->
-            selectedApp = apps.find { it.packageName == selected.packageName && it.userId == selected.userId }
-        }
-    }
+    val reloadApps: () -> Unit = { refreshKey++ }
 
     ObserveSecureSetting(SANDBOX_CONFIG_KEY) { reloadApps() }
 
@@ -428,54 +421,7 @@ fun SandboxApp(
     }
 
     ProvideIconStyle {
-        if (selectedApp != null) {
-            AppDetailScreen(
-                app = selectedApp!!,
-                onBackClick = { selectedApp = null },
-                onLockToggle = { app ->
-                    scope.launch {
-                        toggleAppLock(context, app.packageName, app.userId, !app.isLocked)
-                        reloadApps()
-                    }
-                },
-                onHideToggle = { app ->
-                    scope.launch {
-                        val nextHideState = !app.isHidden
-                        toggleAppHidden(context, app.packageName, app.userId, nextHideState)
-                        if (nextHideState) {
-                            toggleAppLauncherHidden(context, app.packageName, app.userId, false)
-                            selectedApp = app.copy(isHidden = true, isLauncherHidden = false)
-                        } else {
-                            selectedApp = app.copy(isHidden = false)
-                        }
-                        reloadApps()
-                    }
-                },
-                onLauncherHideToggle = { app ->
-                    scope.launch {
-                        val nextLauncherHideState = !app.isLauncherHidden
-                        toggleAppLauncherHidden(context, app.packageName, app.userId, nextLauncherHideState)
-                        if (nextLauncherHideState) {
-                            toggleAppHidden(context, app.packageName, app.userId, false)
-                            selectedApp = app.copy(isLauncherHidden = true, isHidden = false)
-                        } else {
-                            selectedApp = app.copy(isLauncherHidden = false)
-                        }
-                        reloadApps()
-                    }
-                },
-                onSandboxToggle = { app ->
-                    scope.launch {
-                        toggleAppSandboxed(context, app.packageName, app.userId, !app.isSandboxed)
-                        reloadApps()
-                    }
-                },
-                onLaunch = { app ->
-                    launchApp(context, app.packageName, app.userId)
-                },
-                isSecuritySetup = isSecuritySetup
-            )
-        } else {
+        run {
             val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
             val container = MaterialTheme.colorScheme.surfaceContainer
             val clickSound = rememberClickSound()
@@ -578,7 +524,6 @@ fun SandboxApp(
                             0 -> AppsTab(
                                 apps = filteredApps,
                                 isLoading = isLoading,
-                                onAppClick = { app -> selectedApp = app },
                                 isPrivateAreaExpanded = isPrivateAreaExpanded,
                                 onPrivateAreaExpandChange = onPrivateAreaExpandChange,
                                 onUnlockRequest = onUnlockRequest,
@@ -920,19 +865,19 @@ private fun SandboxOptionsDropdown(
     val scope = rememberCoroutineScope()
     val expanded by rememberSaveable { mutableStateOf(app.isSandboxed) }
 
-    var restrictInternet by remember(app.packageName, app.userId) {
-        val gids = sandboxManager?.getRestrictedGids(app.packageName, app.userId)
-        mutableStateOf(gids != null && gids.contains(AxSandboxManager.GID_INET))
-    }
+    var restrictInternet by remember(app.packageName, app.userId) { mutableStateOf(false) }
+    var restrictStorage by remember(app.packageName, app.userId) { mutableStateOf(false) }
+    var dataIsolation by remember(app.packageName, app.userId) { mutableStateOf(false) }
 
-    var restrictStorage by remember(app.packageName, app.userId) {
-        val gids = sandboxManager?.getRestrictedGids(app.packageName, app.userId)
-        val storageGids = AxSandboxManager.STORAGE_GIDS
-        mutableStateOf(gids != null && storageGids.any { gids.contains(it) })
-    }
-
-    var dataIsolation by remember(app.packageName, app.userId) {
-        mutableStateOf(sandboxManager?.isSandboxDataIsolationEnabled(app.packageName, app.userId) == true)
+    LaunchedEffect(app.packageName, app.userId) {
+        if (sandboxManager == null) return@LaunchedEffect
+        val (gids, isolation) = withContext(Dispatchers.IO) {
+            sandboxManager.getRestrictedGids(app.packageName, app.userId) to
+                sandboxManager.isSandboxDataIsolationEnabled(app.packageName, app.userId)
+        }
+        restrictInternet = gids != null && gids.contains(AxSandboxManager.GID_INET)
+        restrictStorage = gids != null && AxSandboxManager.STORAGE_GIDS.any { gids.contains(it) }
+        dataIsolation = isolation
     }
 
     PreferenceGroup(
@@ -957,11 +902,12 @@ private fun SandboxOptionsDropdown(
                 checked = restrictInternet,
                 onCheckedChange = {
                     if (sandboxManager == null) return@SwitchPreference
-                    restrictInternet = !restrictInternet
-                    scope.launch(Dispatchers.IO) {
+                    val restrict = !restrictInternet
+                    restrictInternet = restrict
+                    scope.launch(Dispatchers.IO) { gidUpdateMutex.withLock {
                         val current = sandboxManager.getRestrictedGids(app.packageName, app.userId)
                                 ?.toMutableList() ?: mutableListOf()
-                        if (restrictInternet) {
+                        if (restrict) {
                             if (!current.contains(AxSandboxManager.GID_INET))
                                 current.add(AxSandboxManager.GID_INET)
                         } else {
@@ -969,7 +915,7 @@ private fun SandboxOptionsDropdown(
                         }
                         sandboxManager.setRestrictedGids(app.packageName,
                                 current.toIntArray(), app.userId)
-                    }
+                    } }
                 },
             )
         }
@@ -981,12 +927,13 @@ private fun SandboxOptionsDropdown(
                 checked = restrictStorage,
                 onCheckedChange = {
                     if (sandboxManager == null) return@SwitchPreference
-                    restrictStorage = !restrictStorage
-                    scope.launch(Dispatchers.IO) {
+                    val restrict = !restrictStorage
+                    restrictStorage = restrict
+                    scope.launch(Dispatchers.IO) { gidUpdateMutex.withLock {
                         val current = sandboxManager.getRestrictedGids(app.packageName, app.userId)
                                 ?.toMutableList() ?: mutableListOf()
                         val storageGids = AxSandboxManager.STORAGE_GIDS
-                        if (restrictStorage) {
+                        if (restrict) {
                             for (gid in storageGids) {
                                 if (!current.contains(gid)) current.add(gid)
                             }
@@ -995,7 +942,7 @@ private fun SandboxOptionsDropdown(
                         }
                         sandboxManager.setRestrictedGids(app.packageName,
                                 current.toIntArray(), app.userId)
-                    }
+                    } }
                 },
             )
         }
@@ -1007,16 +954,20 @@ private fun SandboxOptionsDropdown(
                 checked = dataIsolation,
                 onCheckedChange = {
                     if (sandboxManager == null) return@SwitchPreference
-                    dataIsolation = !dataIsolation
+                    val isolate = !dataIsolation
+                    dataIsolation = isolate
                     scope.launch(Dispatchers.IO) {
                         sandboxManager.setSandboxDataIsolationEnabled(
-                                app.packageName, dataIsolation, app.userId)
+                                app.packageName, isolate, app.userId)
                     }
                 },
             )
         }
     }
 }
+
+// Both GID switches read-modify-write the same list; serialize them so neither update is lost.
+private val gidUpdateMutex = Mutex()
 
 private data class SpoofSettingEntry(
     val key: String,
@@ -1057,15 +1008,19 @@ private fun SpoofSettingsDropdown(
     val scope = rememberCoroutineScope()
 
     val enabledSettings = remember(app.packageName, app.userId) {
-        mutableStateMapOf<String, Boolean>().apply {
-            SPOOF_SETTINGS.forEach { entry ->
-                put(entry.key, sandboxManager.isSpoofSettingEnabled(
-                        app.packageName, entry.key, app.userId))
-            }
-            put("accessibility_spoof", SPOOF_ACCESSIBILITY_KEYS.all { key ->
+        mutableStateMapOf<String, Boolean>()
+    }
+
+    LaunchedEffect(app.packageName, app.userId) {
+        val loaded = withContext(Dispatchers.IO) {
+            SPOOF_SETTINGS.associate { entry ->
+                entry.key to sandboxManager.isSpoofSettingEnabled(
+                        app.packageName, entry.key, app.userId)
+            } + ("accessibility_spoof" to SPOOF_ACCESSIBILITY_KEYS.all { key ->
                 sandboxManager.isSpoofSettingEnabled(app.packageName, key, app.userId)
             })
         }
+        enabledSettings.putAll(loaded)
     }
 
     PreferenceGroup(
@@ -1116,130 +1071,173 @@ private fun SpoofSettingsDropdown(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HideSettingsDropdown(
+private fun LockOptions(
+    app: AppInfo,
+    onLockToggle: (AppInfo) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sandboxManager = remember { context.getSystemService(AxSandboxManager::class.java) }
+    var lockNotifications by remember(app.packageName, app.userId) { mutableStateOf(false) }
+
+    LaunchedEffect(app.packageName, app.userId, app.isLocked) {
+        if (sandboxManager == null) return@LaunchedEffect
+        lockNotifications = withContext(Dispatchers.IO) {
+            sandboxManager.isNotificationLocked(app.packageName, app.userId)
+        }
+    }
+
+    PreferenceGroup(title = stringResource(R.string.lock_options_title)) {
+        item {
+            SwitchPreference(
+                title = stringResource(R.string.lock_app_title),
+                summary = stringResource(R.string.lock_app_description),
+                icon = if (app.isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                checked = app.isLocked,
+                onCheckedChange = { onLockToggle(app) },
+            )
+        }
+        if (sandboxManager != null) {
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.lock_notifications_title),
+                    summary = stringResource(
+                        if (app.isLocked) R.string.lock_notifications_description
+                        else R.string.lock_notifications_requires_lock
+                    ),
+                    icon = Icons.Rounded.Notifications,
+                    checked = app.isLocked && lockNotifications,
+                    enabled = app.isLocked,
+                    onCheckedChange = {
+                        val lock = !lockNotifications
+                        lockNotifications = lock
+                        scope.launch(Dispatchers.IO) {
+                            sandboxManager.setNotificationLocked(app.packageName, lock, app.userId)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HideOptions(
     app: AppInfo,
     onHideToggle: (AppInfo) -> Unit,
     onLauncherHideToggle: (AppInfo) -> Unit
 ) {
-    val expanded = remember(app.packageName, app.userId) { app.isHidden || app.isLauncherHidden }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sandboxManager = remember { context.getSystemService(AxSandboxManager::class.java) }
+    var keepNotifications by remember(app.packageName, app.userId) { mutableStateOf(false) }
 
-    PreferenceGroup(
-        title = stringResource(R.string.hide_settings_title),
-        collapsible = true,
-        initiallyExpanded = expanded,
-    ) {
+    LaunchedEffect(app.packageName, app.userId) {
+        if (sandboxManager == null) return@LaunchedEffect
+        keepNotifications = withContext(Dispatchers.IO) {
+            sandboxManager.isNotificationShownWhileHidden(app.packageName, app.userId)
+        }
+    }
+
+    PreferenceGroup(title = stringResource(R.string.hide_settings_title)) {
+        item {
+            // Hiding from other apps takes the icon off the launcher as well.
+            SwitchPreference(
+                title = stringResource(R.string.hide_from_launcher_title),
+                summary = stringResource(
+                    if (app.isHidden) R.string.hide_from_launcher_included
+                    else R.string.hide_from_launcher_description
+                ),
+                icon = Icons.Rounded.HideSource,
+                checked = app.isLauncherHidden || app.isHidden,
+                enabled = !app.isHidden,
+                onCheckedChange = { onLauncherHideToggle(app) },
+            )
+        }
         item {
             SwitchPreference(
                 title = stringResource(R.string.hide_app_title),
-                summary = if (app.isHidden) stringResource(R.string.hide_app_description_on)
-                else stringResource(R.string.hide_app_description_off),
+                summary = stringResource(R.string.hide_app_description),
                 icon = Icons.Rounded.VisibilityOff,
                 checked = app.isHidden,
                 onCheckedChange = { onHideToggle(app) },
             )
         }
-        item {
-            SwitchPreference(
-                title = stringResource(R.string.hide_from_launcher_title),
-                summary = if (app.isLauncherHidden) stringResource(R.string.hide_from_launcher_description_on)
-                else stringResource(R.string.hide_from_launcher_description_off),
-                icon = Icons.Rounded.HideSource,
-                checked = app.isLauncherHidden,
-                onCheckedChange = { onLauncherHideToggle(app) },
-            )
+        if (app.isHidden && sandboxManager != null) {
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.hide_keep_notifications_title),
+                    summary = stringResource(R.string.hide_keep_notifications_description),
+                    icon = Icons.Rounded.Notifications,
+                    checked = keepNotifications,
+                    onCheckedChange = {
+                        val keep = !keepNotifications
+                        keepNotifications = keep
+                        scope.launch(Dispatchers.IO) {
+                            sandboxManager.setNotificationShownWhileHidden(
+                                    app.packageName, keep, app.userId)
+                        }
+                    },
+                )
+            }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AppHeader(
     app: AppInfo,
-    onLaunch: (AppInfo) -> Unit
+    onLaunch: (AppInfo) -> Unit,
+    onOpenAppInfo: (AppInfo) -> Unit
 ) {
-    BasePreference(
-        title = app.label,
-        summary = app.packageName,
-        leading = {
+    Surface(
+        shape = MaterialTheme.shapes.largeIncreased,
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Image(
                 painter = app.iconPainter,
-                contentDescription = app.label,
-                modifier = Modifier.size(48.dp)
+                contentDescription = null,
+                modifier = Modifier.size(64.dp)
             )
-        },
-        widget = {
-            SandboxIconButton(
-                icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                contentDescription = stringResource(R.string.action_launch),
-                onClick = { onLaunch(app) },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.titleLargeEmphasized,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
-        }
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun AppDetailScreen(
-    app: AppInfo,
-    onBackClick: () -> Unit,
-    onLockToggle: (AppInfo) -> Unit,
-    onHideToggle: (AppInfo) -> Unit,
-    onLauncherHideToggle: (AppInfo) -> Unit,
-    onSandboxToggle: (AppInfo) -> Unit,
-    onLaunch: (AppInfo) -> Unit,
-    isSecuritySetup: Boolean = false
-) {
-    val context = LocalContext.current
-    val sandboxManager = remember {
-        context.getSystemService(android.app.AxSandboxManager::class.java)
-    }
-
-    SettingsScaffold(
-        title = app.label,
-        onBack = onBackClick,
-    ) { paddingValues ->
-        SettingsList(paddingValues) {
-            item { AppHeader(app = app, onLaunch = onLaunch) }
-
-            if (isSecuritySetup) {
-                item {
-                    PreferenceGroup {
-                        item {
-                            SwitchPreference(
-                                title = stringResource(R.string.lock_app_title),
-                                summary = stringResource(R.string.lock_app_description),
-                                icon = if (app.isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                                checked = app.isLocked,
-                                onCheckedChange = { onLockToggle(app) },
-                            )
-                        }
-                    }
-                }
-
-                item {
-                    HideSettingsDropdown(
-                        app = app,
-                        onHideToggle = onHideToggle,
-                        onLauncherHideToggle = onLauncherHideToggle
-                    )
-                }
-            }
-
-            item {
-                SandboxOptionsDropdown(
-                    app = app,
-                    sandboxManager = sandboxManager,
-                    onSandboxToggle = onSandboxToggle
+            Text(
+                text = app.packageName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                SandboxTonalButton(
+                    text = stringResource(R.string.action_launch),
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    onClick = { onLaunch(app) },
+                    modifier = Modifier.weight(1f)
                 )
-            }
-
-            item {
-                SpoofSettingsDropdown(
-                    app = app,
-                    sandboxManager = sandboxManager
+                SandboxTonalButton(
+                    text = stringResource(R.string.action_app_info),
+                    icon = Icons.Rounded.Info,
+                    onClick = { onOpenAppInfo(app) },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -1251,7 +1249,6 @@ fun AppDetailScreen(
 fun AppsTab(
     apps: List<AppInfo>,
     isLoading: Boolean,
-    onAppClick: (AppInfo) -> Unit,
     isPrivateAreaExpanded: Boolean = false,
     onPrivateAreaExpandChange: (Boolean) -> Unit = {},
     onUnlockRequest: () -> Unit = {},
@@ -1273,6 +1270,11 @@ fun AppsTab(
 
     val effectiveExpanded = isPrivateUnlocked && isPrivateAreaExpanded
 
+    // Follow what the system reports after a toggle, e.g. when it refuses an app.
+    LaunchedEffect(apps) {
+        selectedApp = selectedApp?.let { selected -> apps.find { it.key == selected.key } ?: selected }
+    }
+
     val onLockToggle: (AppInfo) -> Unit = { app ->
         scope.launch {
             toggleAppLock(context, app.packageName, app.userId, !app.isLocked)
@@ -1282,27 +1284,15 @@ fun AppsTab(
 
     val onHideToggle: (AppInfo) -> Unit = { app ->
         scope.launch {
-            val nextHideState = !app.isHidden
-            toggleAppHidden(context, app.packageName, app.userId, nextHideState)
-            if (nextHideState) {
-                toggleAppLauncherHidden(context, app.packageName, app.userId, false)
-                selectedApp = app.copy(isHidden = true, isLauncherHidden = false)
-            } else {
-                selectedApp = app.copy(isHidden = false)
-            }
+            toggleAppHidden(context, app.packageName, app.userId, !app.isHidden)
+            selectedApp = app.copy(isHidden = !app.isHidden)
         }
     }
 
     val onLauncherHideToggle: (AppInfo) -> Unit = { app ->
         scope.launch {
-            val nextLauncherHideState = !app.isLauncherHidden
-            toggleAppLauncherHidden(context, app.packageName, app.userId, nextLauncherHideState)
-            if (nextLauncherHideState) {
-                toggleAppHidden(context, app.packageName, app.userId, false)
-                selectedApp = app.copy(isLauncherHidden = true, isHidden = false)
-            } else {
-                selectedApp = app.copy(isLauncherHidden = false)
-            }
+            toggleAppLauncherHidden(context, app.packageName, app.userId, !app.isLauncherHidden)
+            selectedApp = app.copy(isLauncherHidden = !app.isLauncherHidden)
         }
     }
 
@@ -1326,14 +1316,19 @@ fun AppsTab(
 
     if (showBottomSheet && selectedApp != null) {
         SandboxBottomSheet(onDismiss = onSheetDismiss) {
-            AppQuickActionsSheet(
+            AppOptionsSheet(
                 app = selectedApp!!,
+                isSecuritySetup = isSecuritySetup,
                 onLockToggle = onLockToggle,
                 onHideToggle = onHideToggle,
                 onLauncherHideToggle = onLauncherHideToggle,
                 onSandboxToggle = onSandboxToggle,
                 onLaunch = { app -> launchApp(context, app.packageName, app.userId) },
-                onDismiss = onSheetDismiss,
+                onOpenAppInfo = { app -> openAppInfo(context, app.packageName, app.userId) },
+                onSetupSecurity = {
+                    onSheetDismiss()
+                    onSetupSecurity()
+                },
             )
         }
     }
@@ -1374,60 +1369,48 @@ fun AppsTab(
                     }
                 }
             } else if (privateApps.isNotEmpty()) {
-                PrivateAppsSection(
+                AppSection(
+                    title = stringResource(R.string.section_private_apps),
+                    icon = if (effectiveExpanded) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
                     apps = privateApps,
-                    isExpanded = effectiveExpanded,
-                    onExpandChange = { wantExpand ->
+                    keyPrefix = "private",
+                    onAppClick = openSheet,
+                    expanded = effectiveExpanded,
+                    onHeaderClick = {
                         clickSound()
-                        if (wantExpand && !isPrivateUnlocked) {
+                        if (!effectiveExpanded && !isPrivateUnlocked) {
                             onUnlockRequest()
                         } else {
-                            onPrivateAreaExpandChange(wantExpand)
+                            onPrivateAreaExpandChange(!effectiveExpanded)
                         }
-                    },
-                    onAppClick = openSheet
+                    }
                 )
             }
 
             if (sandboxedApps.isNotEmpty()) {
-                AppGridSection(
+                AppSection(
                     title = stringResource(R.string.section_isolated_apps),
+                    icon = Icons.Rounded.Shield,
                     apps = sandboxedApps,
                     keyPrefix = "sandboxed",
-                    onAppClick = openSheet
+                    onAppClick = openSheet,
+                    accent = MaterialTheme.colorScheme.secondary
                 )
             }
 
-            AppGridSection(
+            AppSection(
                 title = stringResource(R.string.section_all_apps),
+                icon = Icons.Rounded.Apps,
                 apps = regularApps,
                 keyPrefix = "regular",
                 onAppClick = openSheet,
-                trailing = {
-                    FilterChip(
-                        selected = showSystemApps,
-                        onClick = {
+                footer = {
+                    ShowSystemAppsRow(
+                        checked = showSystemApps,
+                        onCheckedChange = {
                             clickSound()
-                            showSystemApps = !showSystemApps
-                        },
-                        label = { Text(stringResource(R.string.show_system_apps)) },
-                        leadingIcon = if (showSystemApps) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(FilterChipDefaults.IconSize)
-                                )
-                            }
-                        } else null,
-                        shape = CircleShape,
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceBright,
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        border = null
+                            showSystemApps = it
+                        }
                     )
                 }
             )
@@ -1439,11 +1422,13 @@ fun AppsTab(
                 exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
                     fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
             ) {
-                AppGridSection(
-                    title = stringResource(R.string.show_system_apps),
+                AppSection(
+                    title = stringResource(R.string.section_system_apps),
+                    icon = Icons.Rounded.Android,
                     apps = systemApps,
                     keyPrefix = "system",
-                    onAppClick = openSheet
+                    onAppClick = openSheet,
+                    accent = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -1452,104 +1437,107 @@ fun AppsTab(
     }
 }
 
+/**
+ * A card with an app grid under a header showing the section's icon, title and app count.
+ * Every section on the apps tab uses it, so they look alike.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AppGridSection(
+private fun AppSection(
     title: String,
+    icon: ImageVector,
     apps: List<AppInfo>,
     keyPrefix: String,
     onAppClick: (AppInfo) -> Unit,
-    trailing: (@Composable () -> Unit)? = null
+    accent: Color = MaterialTheme.colorScheme.primary,
+    expanded: Boolean = true,
+    onHeaderClick: (() -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null
 ) {
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PreferenceGroupTitle(title)
-            CountChip(
-                count = apps.size,
-                modifier = Modifier.padding(start = 8.dp, top = 4.dp)
-            )
-            Spacer(Modifier.weight(1f))
-            trailing?.invoke()
-        }
-        if (apps.isNotEmpty()) {
-            Surface(
-                shape = MaterialTheme.shapes.largeIncreased,
-                color = MaterialTheme.colorScheme.surfaceBright,
-                modifier = Modifier.fillMaxWidth()
+    val motionScheme = MaterialTheme.motionScheme
+    Surface(
+        shape = MaterialTheme.shapes.largeIncreased,
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .then(
+                        if (onHeaderClick != null) Modifier.clickable(onClick = onHeaderClick)
+                        else Modifier
+                    )
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                CountChip(count = apps.size)
+                if (onHeaderClick != null) {
+                    val rotation by animateFloatAsState(
+                        targetValue = if (expanded) 180f else 0f,
+                        animationSpec = motionScheme.defaultSpatialSpec(),
+                        label = "sectionChevron"
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.graphicsLayer { rotationZ = rotation }
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = expanded && apps.isNotEmpty(),
+                enter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.defaultEffectsSpec()),
+                exit = shrinkVertically(motionScheme.fastSpatialSpec()) + fadeOut(motionScheme.fastEffectsSpec())
             ) {
                 NonLazyAppGrid(
                     apps = apps,
                     keyPrefix = keyPrefix,
                     onAppClick = onAppClick,
-                    modifier = Modifier.padding(8.dp)
+                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
                 )
             }
+            footer?.invoke()
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PrivateAppsSection(
-    apps: List<AppInfo>,
-    isExpanded: Boolean,
-    onExpandChange: (Boolean) -> Unit,
-    onAppClick: (AppInfo) -> Unit
-) {
-    val motionScheme = MaterialTheme.motionScheme
-    val rotation by animateFloatAsState(
-        targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = motionScheme.defaultSpatialSpec(),
-        label = "privateChevron"
-    )
-
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ProvidePosition(if (isExpanded) PreferencePosition.Top else PreferencePosition.Single) {
-            BasePreference(
-                title = stringResource(R.string.section_private_apps),
-                icon = if (isExpanded) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                modifier = Modifier.clickable { onExpandChange(!isExpanded) },
-                widget = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CountChip(
-                            count = apps.size,
-                            container = MaterialTheme.colorScheme.primaryContainer,
-                            content = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.ExpandMore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.graphicsLayer { rotationZ = rotation }
-                        )
-                    }
-                }
-            )
-        }
-        AnimatedVisibility(
-            visible = isExpanded,
-            enter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.defaultEffectsSpec()),
-            exit = shrinkVertically(motionScheme.fastSpatialSpec()) + fadeOut(motionScheme.fastEffectsSpec())
-        ) {
-            Surface(
-                shape = preferenceShape(PreferencePosition.Bottom),
-                color = MaterialTheme.colorScheme.surfaceBright,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                NonLazyAppGrid(
-                    apps = apps,
-                    keyPrefix = "private",
-                    onAppClick = onAppClick,
-                    modifier = Modifier.padding(8.dp)
-                )
-            }
-        }
+private fun ShowSystemAppsRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.show_system_apps),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(16.dp))
+        SandboxSwitch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -1697,14 +1685,16 @@ private fun AppGridItem(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AppQuickActionsSheet(
+private fun AppOptionsSheet(
     app: AppInfo,
+    isSecuritySetup: Boolean,
     onLockToggle: (AppInfo) -> Unit,
     onHideToggle: (AppInfo) -> Unit,
     onLauncherHideToggle: (AppInfo) -> Unit,
     onSandboxToggle: (AppInfo) -> Unit,
     onLaunch: (AppInfo) -> Unit,
-    onDismiss: () -> Unit
+    onOpenAppInfo: (AppInfo) -> Unit,
+    onSetupSecurity: () -> Unit
 ) {
     val context = LocalContext.current
     val sandboxManager = remember {
@@ -1713,30 +1703,34 @@ private fun AppQuickActionsSheet(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item { AppHeader(app = app, onLaunch = onLaunch) }
+        item { AppHeader(app = app, onLaunch = onLaunch, onOpenAppInfo = onOpenAppInfo) }
 
-        item {
-            PreferenceGroup {
-                item {
-                    SwitchPreference(
-                        title = stringResource(R.string.action_lock),
-                        icon = if (app.isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                        checked = app.isLocked,
-                        onCheckedChange = { onLockToggle(app) },
-                    )
+        if (isSecuritySetup) {
+            item { LockOptions(app = app, onLockToggle = onLockToggle) }
+            item {
+                HideOptions(
+                    app = app,
+                    onHideToggle = onHideToggle,
+                    onLauncherHideToggle = onLauncherHideToggle
+                )
+            }
+        } else {
+            // Locking and hiding are only useful behind a credential.
+            item {
+                PreferenceGroup {
+                    item {
+                        ClickablePreference(
+                            title = stringResource(R.string.setup_private_apps_title),
+                            summary = stringResource(R.string.setup_private_apps_description),
+                            icon = Icons.Rounded.Lock,
+                            onClick = onSetupSecurity
+                        )
+                    }
                 }
             }
-        }
-
-        item {
-            HideSettingsDropdown(
-                app = app,
-                onHideToggle = onHideToggle,
-                onLauncherHideToggle = onLauncherHideToggle
-            )
         }
 
         item {
@@ -1759,6 +1753,7 @@ private fun AppQuickActionsSheet(
 data class HiddenNotification(
     val key: String,
     val packageName: String,
+    val appLabel: String,
     val title: String?,
     val text: String?,
     val timestamp: Long,
@@ -1766,6 +1761,27 @@ data class HiddenNotification(
     val contentIntent: PendingIntent? = null,
     val userId: Int = 0
 )
+
+/** Loads what an inbox row shows; entries restored after a reboot have no icon or intent. */
+private fun HiddenNotificationInfo.toHiddenNotification(context: Context): HiddenNotification {
+    val pm = context.packageManager
+    val appInfo = try {
+        pm.getApplicationInfoAsUser(packageName, 0, userId)
+    } catch (e: Exception) {
+        null
+    }
+    return HiddenNotification(
+        key = key,
+        packageName = packageName,
+        appLabel = appInfo?.loadLabel(pm)?.toString() ?: packageName,
+        title = title?.toString(),
+        text = text?.toString(),
+        timestamp = postTime,
+        icon = appIcon?.loadDrawable(context) ?: appInfo?.loadIcon(pm),
+        contentIntent = contentIntent,
+        userId = userId
+    )
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1799,23 +1815,11 @@ fun NotificationsTab(
 
         val listener = object : IHiddenNotificationListener.Stub() {
             override fun onHiddenNotificationPosted(info: HiddenNotificationInfo) {
-                scope.launch(Dispatchers.Main) {
-                    val pm = context.packageManager
-                    val icon = info.appIcon?.loadDrawable(context) ?: try {
-                         pm.getApplicationIcon(info.packageName)
-                    } catch (e: Exception) { null }
-
-                    val notif = HiddenNotification(
-                        key = info.key,
-                        packageName = info.packageName,
-                        title = info.title?.toString(),
-                        text = info.text?.toString(),
-                        timestamp = info.postTime,
-                        icon = icon,
-                        contentIntent = info.contentIntent,
-                        userId = info.userId
-                    )
-                    notifications = (listOf(notif) + notifications.filter { it.key != info.key })
+                scope.launch(Dispatchers.IO) {
+                    val notif = info.toHiddenNotification(context)
+                    withContext(Dispatchers.Main) {
+                        notifications = listOf(notif) + notifications.filter { it.key != info.key }
+                    }
                 }
             }
 
@@ -1829,25 +1833,11 @@ fun NotificationsTab(
         try {
             sandboxManager?.registerHiddenNotificationListener(listener)
             scope.launch(Dispatchers.IO) {
-                val current = sandboxManager?.hiddenNotifications ?: emptyList()
+                val current = (sandboxManager?.hiddenNotifications ?: emptyList())
+                    .map { it.toHiddenNotification(context) }
+                    .sortedByDescending { it.timestamp }
                 withContext(Dispatchers.Main) {
-                    val pm = context.packageManager
-                    notifications = current.map { info ->
-                         val icon = info.appIcon?.loadDrawable(context) ?: try {
-                             pm.getApplicationIcon(info.packageName)
-                        } catch (e: Exception) { null }
-
-                        HiddenNotification(
-                            key = info.key,
-                            packageName = info.packageName,
-                            title = info.title?.toString(),
-                            text = info.text?.toString(),
-                            timestamp = info.postTime,
-                            icon = icon,
-                            contentIntent = info.contentIntent,
-                            userId = info.userId
-                        )
-                    }.sortedByDescending { it.timestamp }
+                    notifications = current
                 }
             }
         } catch (e: Exception) {
@@ -1871,11 +1861,45 @@ fun NotificationsTab(
             modifier = Modifier.padding(bottom = 80.dp)
         )
     } else {
+        // Removes entries here and in the system inbox, or they come back on the next load.
+        val dismiss: (List<String>) -> Unit = { keys ->
+            notifications = notifications.filter { it.key !in keys }
+            scope.launch(Dispatchers.IO) {
+                val manager = context.getSystemService(AxSandboxManager::class.java)
+                keys.forEach { key ->
+                    try {
+                        manager?.onHiddenNotificationRemoved(key)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to dismiss hidden notification", e)
+                    }
+                }
+            }
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            item(key = "header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.notifications_inbox_summary),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    SandboxTextButton(onClick = { dismiss(notifications.map { it.key }) }) {
+                        Text(stringResource(R.string.action_clear_all))
+                    }
+                }
+            }
             itemsIndexed(notifications, key = { _, item -> item.key }) { index, notification ->
                 NotificationItem(
                     notification = notification,
@@ -1888,10 +1912,10 @@ fun NotificationsTab(
                         } catch (e: Exception) {
                             launchApp(context, notification.packageName, notification.userId)
                         }
+                        // Opening clears the entry, like tapping a notification in the shade.
+                        dismiss(listOf(notification.key))
                     },
-                    onDismiss = {
-                        notifications = notifications.filter { it.key != notification.key }
-                    }
+                    onDismiss = { dismiss(listOf(notification.key)) }
                 )
             }
         }
@@ -1953,25 +1977,33 @@ private fun NotificationItem(
                 Spacer(modifier = Modifier.width(16.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
+                    val context = LocalContext.current
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = notification.title ?: notification.packageName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            text = notification.appLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(notification.timestamp)),
+                            text = formatNotificationTime(context, notification.timestamp),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    Text(
+                        text = notification.title ?: notification.appLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
                     if (!notification.text.isNullOrEmpty()) {
                         Spacer(modifier = Modifier.height(2.dp))
@@ -2003,6 +2035,16 @@ private fun NotificationItem(
             }
         }
     }
+}
+
+/** Shows the time for today's entries and adds the date for older ones. */
+private fun formatNotificationTime(context: Context, timestamp: Long): String {
+    val flags = if (DateUtils.isToday(timestamp)) {
+        DateUtils.FORMAT_SHOW_TIME
+    } else {
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME
+    }
+    return DateUtils.formatDateTime(context, timestamp, flags)
 }
 
 private suspend fun toggleAppLock(context: Context, packageName: String, userId: Int, lock: Boolean) = withContext(Dispatchers.IO) {
@@ -2038,6 +2080,18 @@ private suspend fun toggleAppSandboxed(context: Context, packageName: String, us
         if (sandboxed) sandboxManager.addSandboxedPackage(packageName, userId) else sandboxManager.removeSandboxedPackage(packageName, userId)
     } catch (e: Exception) {
         Log.e(TAG, "Error toggling app sandboxed for $packageName", e)
+    }
+}
+
+/** Opens the system app info page, where permissions and notification settings live. */
+private fun openAppInfo(context: Context, packageName: String, userId: Int) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        .setData(Uri.fromParts("package", packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivityAsUser(intent, UserHandle.of(userId))
+    } catch (e: Exception) {
+        Log.e(TAG, "Error opening app info for $packageName", e)
     }
 }
 
