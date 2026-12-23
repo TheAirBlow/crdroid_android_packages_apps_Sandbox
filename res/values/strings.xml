@@ -44,29 +44,27 @@
     <string name="action_lock">Lock</string>
     <string name="action_hide">Hide</string>
     <string name="action_isolate">Isolate</string>
-    <string name="lock_app_title">Lock App</string>
-    <string name="lock_app_description">Require authentication to open this app</string>
-    <string name="hide_app_title">Hide App</string>
-    <string name="hide_app_description_off">Hide from launcher, other apps, block activity launches, and silence notifications</string>
-    <string name="hide_app_description_on">Hidden from launcher and all other apps, activity launches blocked, and notifications completely silenced</string>
-    <string name="hide_from_launcher_title">Hide from Launcher</string>
-    <string name="hide_from_launcher_description_off">Hide this app icon from the home screen and app drawer</string>
-    <string name="hide_from_launcher_description_on">Hidden from home screen app drawer (launches and notifications remain open)</string>
-    <string name="hide_settings_title">App Hiding Options</string>
+    <string name="lock_app_title">Lock app</string>
+    <string name="lock_app_description">Ask for your PIN, password or pattern before the app opens</string>
+    <string name="hide_app_title">Hide from other apps</string>
+    <string name="hide_keep_notifications_title">Keep notifications</string>
+    <string name="hide_keep_notifications_description">Show this app\'s notifications in the shade instead of the Sandbox inbox</string>
+    <string name="hide_from_launcher_title">Hide from launcher</string>
+    <string name="hide_settings_title">Hiding</string>
     <string name="isolate_app_title">Isolate App</string>
-    <string name="isolate_app_description">Isolate from other apps, restrict permissions and settings</string>
+    <string name="isolate_app_description">Hide from the Play Store, which then won\'t update it, and from user-installed apps. YouTube, ReVanced and microG apps stay visible to other apps</string>
 
     <!-- Sandbox sub-settings -->
-    <string name="sandbox_options_title">Sandbox Options</string>
+    <string name="sandbox_options_title">Isolation</string>
     <string name="restrict_internet_title">Restrict Internet</string>
-    <string name="restrict_internet_description">Strip network access from this app</string>
+    <string name="restrict_internet_description">Block all network access for this app. The app restarts to apply this</string>
     <string name="restrict_storage_title">Restrict Storage</string>
-    <string name="restrict_storage_description">Strip external storage access</string>
+    <string name="restrict_storage_description">Remove shared storage access. The app restarts to apply this</string>
     <string name="data_isolation_title">Force Data Isolation</string>
-    <string name="data_isolation_description">Prevent access to other apps\u0027 data</string>
+    <string name="data_isolation_description">Prevent access to other apps\' data. The app restarts to apply this</string>
 
     <!-- Spoof settings -->
-    <string name="spoof_settings_title">Spoof Settings</string>
+    <string name="spoof_settings_title">Spoofing</string>
     <string name="spoof_dev_settings_title">Spoof Developer Settings</string>
     <string name="spoof_dev_settings_description">Hide developer options, ADB, and USB debugging status from this app</string>
     <string name="spoof_adb_enabled">ADB</string>
@@ -80,7 +78,7 @@
     <string name="spoof_verify_apps_usb">USB App Verification</string>
     <string name="spoof_verify_apps_usb_description">Report app verification over USB as disabled</string>
     <string name="spoof_accessibility">Accessibility</string>
-    <string name="spoof_accessibility_description">Report accessibility services as disabled</string>
+    <string name="spoof_accessibility_description">Report accessibility services as disabled. Accessibility services, including TalkBack, stop working in this app</string>
     <string name="spoof_count_format">%d settings spoofed</string>
 
     <!-- Notifications tab -->
@@ -99,6 +97,7 @@
     <string name="vault_empty_description">Files you import will be moved here and hidden from other apps</string>
     <string name="action_import_vault">Import to Vault</string>
     <string name="action_export">Export</string>
+    <string name="action_restore">Restore</string>
     <string name="action_delete">Delete</string>
     <string name="vault_import_success">%d files added to vault</string>
     <string name="vault_import_error">Failed to import some files</string>
@@ -111,7 +110,7 @@
     <string name="pin_title_create">Create PIN</string>
     <string name="pin_title_confirm">Confirm PIN</string>
     <string name="pin_title_enter">Enter PIN</string>
-    <string name="pin_prompt_create">Choose a 4-digit PIN</string>
+    <string name="pin_prompt_create">Choose a PIN of 4 to 16 digits</string>
     <string name="pin_prompt_confirm">Re-enter your PIN</string>
     <string name="pin_prompt_unlock">Enter your PIN to unlock private apps</string>
     <string name="pin_error_mismatch">PINs mismatched. Try again or go back.</string>
@@ -151,7 +150,7 @@
     <string name="setup_title">Secure Your Private Apps</string>
     <string name="setup_description">Choose how you want to protect your hidden apps</string>
     <string name="setup_pin_title">PIN</string>
-    <string name="setup_pin_description">4-digit code</string>
+    <string name="setup_pin_description">4 to 16 digits</string>
     <string name="setup_password_title">Password</string>
     <string name="setup_password_description">Alphanumeric password</string>
     <string name="setup_pattern_title">Pattern</string>
@@ -187,12 +186,12 @@
     <string name="settings_title">Settings</string>
     <string name="settings_security_title">Private apps security</string>
     <string name="settings_current_lock_type">Current Lock Type</string>
-    <string name="settings_lock_type_pin">PIN (4 digits)</string>
+    <string name="settings_lock_type_pin">PIN</string>
     <string name="settings_lock_type_password">Password</string>
     <string name="settings_lock_type_pattern">Pattern</string>
     <string name="settings_lock_type_none">Not set</string>
     <string name="settings_use_pin">Use PIN</string>
-    <string name="settings_use_pin_summary">4-digit code</string>
+    <string name="settings_use_pin_summary">4 to 16 digits</string>
     <string name="settings_use_password">Use Password</string>
     <string name="settings_use_password_summary">Alphanumeric password</string>
     <string name="settings_use_pattern">Use Pattern</string>
@@ -219,12 +218,12 @@
     <string name="settings_behavior_screen_off">Re-lock on screen off</string>
     <string name="settings_behavior_screen_off_summary">Keep unlocked when switching apps, lock on screen off</string>
     <string name="settings_behavior_on_kill">Re-lock only when killed</string>
-    <string name="settings_behavior_on_kill_summary">Keep unlocked until Sandbox is force closed</string>
+    <string name="settings_behavior_on_kill_summary">An unlocked app stays unlocked until it\'s closed</string>
 
     <string name="settings_private_behavior_title">Private section behavior</string>
     <string name="settings_private_behavior_summary">Controls when the private apps section locks</string>
     <string name="settings_private_on_leave">Collapse when leaving</string>
-    <string name="settings_private_on_leave_summary">Collapse and lock when leaving Sandbox app</string>
+    <string name="settings_private_on_leave_summary">Collapse and lock 30 seconds after you leave Sandbox</string>
     <string name="settings_private_timeout">Collapse after timeout</string>
     <string name="settings_private_timeout_summary">Collapse after %ds of leaving the app</string>
 
@@ -263,4 +262,24 @@
     <string name="verify_pin_prompt">Enter your current PIN to change security</string>
     <string name="verify_password_prompt">Enter your current password to change security</string>
     <string name="verify_pattern_prompt">Draw your current pattern to change security</string>
+    <string name="lock_options_title">App lock</string>
+    <string name="lock_notifications_title">Lock notifications</string>
+    <string name="lock_notifications_description">Hide what this app\'s notifications say until you unlock it</string>
+    <string name="lock_notifications_requires_lock">Turn on Lock app first</string>
+    <string name="hide_from_launcher_description">Remove the icon from the home screen and app drawer. The app keeps working and shows notifications as usual</string>
+    <string name="hide_from_launcher_included">Included in Hide from other apps</string>
+    <string name="hide_app_description">Apps you installed can\'t see or open it, and system lists like the share sheet, the app list in Settings and usage statistics leave it out. Its notifications go to the Sandbox inbox</string>
+    <string name="action_app_info">App info</string>
+    <string name="section_system_apps">System apps</string>
+    <string name="settings_hidden_apps_title">Hidden apps</string>
+    <string name="visibility_allowlist_title">Apps that see hidden apps</string>
+    <string name="visibility_allowlist_summary">Google Play services and other apps that need hidden apps to work</string>
+    <string name="visibility_allowlist_explanation">Hidden apps are invisible to the apps you installed. System apps like Settings can still open a hidden app when asked for it by name, so App info, permissions and notification settings keep working, but leave it out of their lists.\n\nApps on this list see hidden apps everywhere. Google Play services and the Play Store check every app that calls them, so hidden apps that use them stop working if you remove them.</string>
+    <string name="visibility_allowlist_add">Add app</string>
+    <string name="visibility_allowlist_reset">Reset to defaults</string>
+    <string name="visibility_allowlist_empty">No apps. Only the system sees hidden apps</string>
+    <string name="visibility_allowlist_not_installed">%1$s (not installed)</string>
+    <string name="visibility_allowlist_remove">Remove</string>
+    <string name="notifications_inbox_summary">Notifications from hidden apps</string>
+    <string name="action_clear_all">Clear all</string>
 </resources>

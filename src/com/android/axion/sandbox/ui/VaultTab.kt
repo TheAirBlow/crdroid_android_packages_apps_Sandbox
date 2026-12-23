@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
 package com.android.axion.sandbox.ui
 
 import android.content.Context
@@ -22,10 +24,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
@@ -33,8 +35,21 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,29 +57,81 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.android.axion.sandbox.R
 import com.android.axion.sandbox.io.FileVaultManager
 import com.android.axion.sandbox.io.VaultFile
+import com.android.axion.sandbox.ui.components.EmptyState
+import com.android.axion.sandbox.ui.components.PreferenceGroupTitle
+import com.android.axion.sandbox.ui.components.SandboxTextButton
+import com.android.axion.sandbox.ui.components.SandboxTonalButton
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+private val THUMB_DECODE_SEMAPHORE = Semaphore(3)
+
+@Stable
+class VaultToolbarState {
+    var selectedCount by mutableIntStateOf(0)
+        internal set
+
+    val isMultiSelectMode: Boolean
+        get() = selectedCount > 0
+
+    internal var onImportClick: (() -> Unit)? = null
+    internal var onClearSelection: (() -> Unit)? = null
+    internal var onRestoreSelected: (() -> Unit)? = null
+    internal var onDeleteSelected: (() -> Unit)? = null
+
+    internal fun triggerImport() {
+        onImportClick?.invoke()
+    }
+
+    internal fun clearSelection() {
+        onClearSelection?.invoke()
+    }
+
+    internal fun requestRestore() {
+        onRestoreSelected?.invoke()
+    }
+
+    internal fun requestDelete() {
+        onDeleteSelected?.invoke()
+    }
+
+    internal fun reset() {
+        selectedCount = 0
+        onImportClick = null
+        onClearSelection = null
+        onRestoreSelected = null
+        onDeleteSelected = null
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun VaultTab(
     isUnlocked: Boolean = false,
     onUnlockRequest: () -> Unit = {},
-    onPickingFilesChange: (Boolean) -> Unit = {}
+    onPickingFilesChange: (Boolean) -> Unit = {},
+    toolbarState: VaultToolbarState = remember { VaultToolbarState() }
 ) {
+    LaunchedEffect(isUnlocked) {
+        if (!isUnlocked) {
+            toolbarState.reset()
+        }
+    }
+
     if (!isUnlocked) {
         LockedVaultScreen(onUnlockRequest)
         return
@@ -72,7 +139,7 @@ fun VaultTab(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val vaultManager = remember { FileVaultManager(context) }
+    val vaultManager = remember(context) { FileVaultManager(context.applicationContext) }
     var files by remember { mutableStateOf<List<VaultFile>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
 
@@ -190,67 +257,58 @@ fun VaultTab(
         openVaultFileInternal(context, file, vaultContentUri(file))
     }
 
+    val triggerImport = {
+        if (!isProcessing) {
+            onPickingFilesChange(true)
+            pickFilesLauncher.launch(arrayOf("*/*"))
+        }
+    }
+
+    LaunchedEffect(selectedFiles.size) {
+        toolbarState.selectedCount = selectedFiles.size
+    }
+
+    SideEffect {
+        toolbarState.onImportClick = triggerImport
+        toolbarState.onClearSelection = { selectedFiles = emptySet() }
+        toolbarState.onRestoreSelected = {
+            if (!isProcessing && selectedFiles.isNotEmpty()) {
+                showRestoreConfirm = true
+            }
+        }
+        toolbarState.onDeleteSelected = {
+            if (!isProcessing && selectedFiles.isNotEmpty()) {
+                showDeleteConfirm = true
+            }
+        }
+    }
+
+    DisposableEffect(toolbarState) {
+        onDispose {
+            toolbarState.reset()
+        }
+    }
+
     val videos = remember(files) { files.filter { it.mimeType.startsWith("video/") } }
     val images = remember(files) { files.filter { it.mimeType.startsWith("image/") } }
     val otherFiles = remember(files) { files.filter { !it.mimeType.startsWith("image/") && !it.mimeType.startsWith("video/") } }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            floatingActionButton = {
-            if (!isMultiSelectMode) {
-                ExtendedFloatingActionButton(
-                    onClick = { 
-                        onPickingFilesChange(true)
-                        pickFilesLauncher.launch(arrayOf("*/*")) 
-                    },
-                    icon = { Icon(Icons.Default.Add, null) },
-                    text = { Text("Import") },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    shape = MaterialTheme.shapes.large
-                )
-            }
-        },
-        bottomBar = {
-            if (isMultiSelectMode) {
-                BottomAppBar(
-                    actions = {
-                        IconButton(onClick = { selectedFiles = emptySet() }) { Icon(Icons.Default.Close, null) }
-                        Text("${selectedFiles.size} selected")
-                    },
-                    floatingActionButton = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = { showRestoreConfirm = true }) {
-                                Icon(Icons.Default.Restore, null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Restore")
-                            }
-                            FilledTonalButton(
-                                onClick = { showDeleteConfirm = true },
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            ) {
-                                Icon(Icons.Default.Delete, null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Delete")
-                            }
-                        }
-                    }
-                )
-            }
-        },
-        containerColor = Color.Transparent
-    ) { paddingValues ->
         if (isLoading) {
-            VaultLoadingScreen(paddingValues)
+            VaultLoadingScreen()
         } else if (files.isEmpty()) {
-            EmptyVaultScreen(paddingValues)
+            EmptyVaultScreen(onImportClick = triggerImport)
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                modifier = Modifier.fillMaxSize().padding(paddingValues),
-                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = 16.dp,
+                    end = 16.dp,
+                    bottom = navBarBottom + 96.dp
+                ),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -280,26 +338,38 @@ fun VaultTab(
                             onLongClick = { toggleSelection(file.id) })
                     }
                 }
-                item(span = { GridItemSpan(3) }) { Spacer(modifier = Modifier.height(80.dp)) }
             }
         }
-    }
 
-    if (showDeleteConfirm || showRestoreConfirm) {
-        val isDelete = showDeleteConfirm
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false; showRestoreConfirm = false },
-            title = { Text(if (isDelete) "Delete" else "Restore") },
-            text = { Text(if (isDelete) "Permanently delete ${selectedFiles.size} files?" else "Restore ${selectedFiles.size} files?") },
-            confirmButton = {
-                TextButton(onClick = { if (isDelete) executeDelete() else executeRestore(); showDeleteConfirm = false; showRestoreConfirm = false }) {
-                    Text(if (isDelete) "Delete" else "Restore", color = if (isDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        if (showDeleteConfirm || showRestoreConfirm) {
+            val isDelete = showDeleteConfirm
+            AlertDialog(
+                onDismissRequest = { showDeleteConfirm = false; showRestoreConfirm = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                icon = {
+                    Icon(
+                        imageVector = if (isDelete) Icons.Rounded.Delete else Icons.Rounded.Restore,
+                        contentDescription = null,
+                        tint = if (isDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+                    )
+                },
+                title = { Text(stringResource(if (isDelete) R.string.action_delete else R.string.action_restore)) },
+                text = { Text(if (isDelete) "Permanently delete ${selectedFiles.size} files?" else "Restore ${selectedFiles.size} files?") },
+                confirmButton = {
+                    SandboxTextButton(onClick = { if (isDelete) executeDelete() else executeRestore(); showDeleteConfirm = false; showRestoreConfirm = false }) {
+                        Text(
+                            stringResource(if (isDelete) R.string.action_delete else R.string.action_restore),
+                            color = if (isDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
+                dismissButton = {
+                    SandboxTextButton(onClick = { showDeleteConfirm = false; showRestoreConfirm = false }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
                 }
-            },
-            dismissButton = { TextButton(onClick = { showDeleteConfirm = false; showRestoreConfirm = false }) { Text("Cancel") } }
-        )
-    }
-
+            )
+        }
     if (isProcessing) {
         Dialog(onDismissRequest = {}) {
             Surface(
@@ -324,46 +394,48 @@ fun VaultTab(
         }
     }
 
-    restoredPopupMessage?.let { msg ->
-        LaunchedEffect(msg) {
-            delay(4000)
-            restoredPopupMessage = null
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = 32.dp, start = 16.dp, end = 16.dp),
-            contentAlignment = Alignment.BottomCenter
-        ) {
+        restoredPopupMessage?.let { msg ->
+            LaunchedEffect(msg) {
+                delay(4000)
+                restoredPopupMessage = null
+            }
             Box(
                 modifier = Modifier
-                    .wrapContentSize()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.95f))
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .animateContentSize()
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(bottom = 92.dp, start = 16.dp, end = 16.dp),
+                contentAlignment = Alignment.BottomCenter
             ) {
-                Text(
-                    text = msg,
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.inverseSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    shadowElevation = 3.dp,
+                    modifier = Modifier
+                        .wrapContentSize()
+                        .animateContentSize()
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
             }
         }
-    }
     }
 }
 
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun VaultLoadingScreen(paddingValues: PaddingValues) {
+private fun VaultLoadingScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(paddingValues),
+            .navigationBarsPadding()
+            .padding(bottom = 80.dp),
         contentAlignment = Alignment.Center
     ) {
         LoadingIndicator()
@@ -372,34 +444,80 @@ private fun VaultLoadingScreen(paddingValues: PaddingValues) {
 
 @Composable
 private fun SectionHeader(title: String) {
-    Text(text = title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(vertical = 8.dp))
+    PreferenceGroupTitle(title)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MediaGridItem(file: VaultFile, vaultManager: FileVaultManager, isSelected: Boolean, isVideo: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    var bitmap by remember(file.id) { mutableStateOf<Bitmap?>(null) }
-    
-    LaunchedEffect(file.id) {
+    var bitmap by remember(file.id, isVideo) {
+        mutableStateOf(vaultManager.peekCachedThumbnail(file.id, isVideo))
+    }
+
+    LaunchedEffect(file.id, isVideo) {
         if (bitmap == null) {
-            withContext(Dispatchers.IO) {
-                val decoded = if (isVideo) vaultManager.decryptToVideoThumbnail(file) 
-                              else vaultManager.decryptToBitmap(file)
-                withContext(Dispatchers.Main) { bitmap = decoded }
+            val decoded = withContext(Dispatchers.IO) {
+                vaultManager.peekCachedThumbnail(file.id, isVideo)
+                    ?: THUMB_DECODE_SEMAPHORE.withPermit {
+                        if (isVideo) vaultManager.decryptToVideoThumbnail(file)
+                        else vaultManager.decryptToBitmap(file)
+                    }
             }
+            bitmap = decoded
         }
     }
 
-    Box(modifier = Modifier.aspectRatio(1f).clip(MaterialTheme.shapes.large).combinedClickable(onClick = onClick, onLongClick = onLongClick).background(MaterialTheme.colorScheme.surfaceBright)) {
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 0.9f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "mediaSelectScale"
+    )
+    Box(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(if (isSelected) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .background(MaterialTheme.colorScheme.surfaceBright)
+    ) {
         if (bitmap != null) {
             Image(bitmap = bitmap!!.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Icon(if (isVideo) Icons.Default.VideoFile else Icons.Default.Image, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f), modifier = Modifier.align(Alignment.Center))
+            Icon(
+                imageVector = if (isVideo) Icons.Rounded.VideoFile else Icons.Rounded.Image,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                modifier = Modifier.align(Alignment.Center)
+            )
         }
-        if (isVideo) Icon(Icons.Default.PlayCircle, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(28.dp).align(Alignment.Center))
-        if (isSelected) Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))) {
-            Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(8.dp).size(24.dp).background(Color.White, CircleShape).clip(CircleShape).align(Alignment.TopEnd))
+        if (isVideo) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .align(Alignment.Center)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(24.dp))
+            }
+        }
+        if (isSelected) {
+            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(24.dp)
+                        .background(MaterialTheme.colorScheme.onPrimary, CircleShape)
+                )
+            }
         }
     }
 }
@@ -407,26 +525,44 @@ private fun MediaGridItem(file: VaultFile, vaultManager: FileVaultManager, isSel
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileListItem(file: VaultFile, isSelected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Surface(modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceBright, shape = MaterialTheme.shapes.large) {
-        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface(
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceBright,
+        shape = MaterialTheme.shapes.largeIncreased,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .heightIn(min = 72.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             val icon = when {
-                file.mimeType.startsWith("video/") -> Icons.Default.VideoFile
-                file.mimeType.startsWith("audio/") -> Icons.Default.AudioFile
-                file.mimeType == "application/pdf" -> Icons.Default.PictureAsPdf
-                file.mimeType == "application/vnd.android.package-archive" -> Icons.Default.Android
-                file.mimeType.contains("zip") -> Icons.Default.FolderZip
-                else -> Icons.Default.InsertDriveFile
+                file.mimeType.startsWith("video/") -> Icons.Rounded.VideoFile
+                file.mimeType.startsWith("audio/") -> Icons.Rounded.AudioFile
+                file.mimeType == "application/pdf" -> Icons.Rounded.PictureAsPdf
+                file.mimeType == "application/vnd.android.package-archive" -> Icons.Rounded.Android
+                file.mimeType.contains("zip") -> Icons.Rounded.FolderZip
+                else -> Icons.Rounded.Description
             }
-            Box(modifier = Modifier.size(40.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(file.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(formatFileSize(file.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(formatFileSize(file.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (isSelected) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            if (isSelected) {
+                Spacer(modifier = Modifier.width(16.dp))
+                Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            }
         }
     }
 }
@@ -458,38 +594,46 @@ private fun formatFileSize(size: Long): String {
     return String.format("%.1f %s", size / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LockedVaultScreen(onUnlockRequest: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-            Box(modifier = Modifier.size(96.dp).clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceBright), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Lock, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-            }
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(stringResource(R.string.vault_locked_title), style = MaterialTheme.typography.titleMediumEmphasized)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(stringResource(R.string.vault_locked_description), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(modifier = Modifier.height(24.dp))
-            FilledTonalButton(onClick = onUnlockRequest, shape = MaterialTheme.shapes.extraLarge) {
-                Icon(Icons.Filled.LockOpen, null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.action_unlock))
-            }
+    EmptyState(
+        icon = Icons.Rounded.Lock,
+        title = stringResource(R.string.vault_locked_title),
+        description = stringResource(R.string.vault_locked_description),
+        modifier = Modifier
+            .navigationBarsPadding()
+            .padding(bottom = 80.dp),
+        action = {
+            SandboxTonalButton(
+                text = stringResource(R.string.action_unlock),
+                icon = Icons.Rounded.LockOpen,
+                onClick = onUnlockRequest
+            )
         }
-    }
+    )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun EmptyVaultScreen(paddingValues: PaddingValues) {
-    Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-            Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(stringResource(R.string.vault_empty_title), style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(stringResource(R.string.vault_empty_description), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun EmptyVaultScreen(onImportClick: () -> Unit) {
+    EmptyState(
+        icon = Icons.Rounded.FolderOpen,
+        title = stringResource(R.string.vault_empty_title),
+        description = stringResource(R.string.vault_empty_description),
+        modifier = Modifier
+            .navigationBarsPadding()
+            .padding(bottom = 80.dp),
+        iconContainer = MaterialTheme.colorScheme.surfaceContainerHighest,
+        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+        action = {
+            SandboxTonalButton(
+                text = stringResource(R.string.action_import_vault),
+                icon = Icons.Rounded.Add,
+                onClick = onImportClick,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            )
         }
-    }
+    )
 }

@@ -58,6 +58,7 @@ import com.android.axion.sandbox.ui.SandboxApp
 import com.android.axion.sandbox.ui.SecurityQuestionSetupScreen
 import com.android.axion.sandbox.ui.SecuritySetupScreen
 import com.android.axion.sandbox.ui.SettingsScreen
+import com.android.axion.sandbox.ui.VisibilityAllowlistScreen
 import com.android.axion.sandbox.ui.theme.SandboxTheme
 import kotlinx.coroutines.launch
 
@@ -102,7 +103,9 @@ class MainActivity : ComponentActivity() {
 
         securityManager = SandboxSecurityManager(this)
         backupManager = BackupManager(this)
-        VaultAccessController.lock(this)
+        if (savedInstanceState == null) {
+            VaultAccessController.lock(this)
+        }
 
         setContent {
             SandboxTheme {
@@ -160,7 +163,8 @@ enum class SandboxScreen {
     SETTINGS_RECOVERY,
     VERIFY_CURRENT_CREDENTIAL,
     CHANGE_SECURITY,
-    FORGOT_PASSWORD
+    FORGOT_PASSWORD,
+    VISIBILITY_ALLOWLIST
 }
 
 @Composable
@@ -197,6 +201,7 @@ fun SandboxNavigation(
     var currentPreferBiometric by remember { mutableStateOf(securityManager.isPreferBiometric()) }
     var hasSecurityQuestion by remember { mutableStateOf(securityManager.hasSecurityQuestion()) }
     var forgotPasswordReturnScreen by rememberSaveable { mutableStateOf(SandboxScreen.UNLOCK_PRIVATE) }
+    var unlockReturnScreen by rememberSaveable { mutableStateOf(SandboxScreen.MAIN) }
 
     val currentScreenState = rememberUpdatedState(currentScreen)
     val currentPrivateBehaviorState = rememberUpdatedState(currentPrivateBehavior)
@@ -239,8 +244,11 @@ fun SandboxNavigation(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            VaultAccessController.lock(context)
             lifecycleOwner.lifecycle.removeObserver(observer)
+            val activity = context as? ComponentActivity
+            if (activity?.isChangingConfigurations != true) {
+                VaultAccessController.lock(context)
+            }
         }
     }
 
@@ -270,7 +278,8 @@ fun SandboxNavigation(
                     isPrivateUnlocked = true
                     isPrivateAreaExpanded = true
                     securityManager.setLastUnlockTime()
-                    currentScreen = SandboxScreen.MAIN
+                    currentScreen = unlockReturnScreen
+                    unlockReturnScreen = SandboxScreen.MAIN
                 }
             }
 
@@ -455,11 +464,20 @@ fun SandboxNavigation(
             }
 
             SandboxApp(
-                onSettingsClick = { currentScreen = SandboxScreen.SETTINGS },
+                onSettingsClick = {
+                    // Settings can weaken app locks and restore a backup, so they need the credential.
+                    if (securityManager.isSetup() && !isPrivateUnlocked) {
+                        unlockReturnScreen = SandboxScreen.SETTINGS
+                        currentScreen = SandboxScreen.UNLOCK_PRIVATE
+                    } else {
+                        currentScreen = SandboxScreen.SETTINGS
+                    }
+                },
                 isSearchExpanded = isSearchExpanded,
                 onSearchExpandedChange = { expanded -> isSearchExpanded = expanded },
                 isPrivateUnlocked = isPrivateUnlocked,
                 onUnlockRequest = {
+                    unlockReturnScreen = SandboxScreen.MAIN
                     currentScreen = SandboxScreen.UNLOCK_PRIVATE
                 },
                 isPrivateAreaExpanded = isPrivateAreaExpanded,
@@ -542,8 +560,17 @@ fun SandboxNavigation(
                     currentScreen = SandboxScreen.FORGOT_PASSWORD
                 },
                 onBackupAppList = onBackupAppList,
-                onRestoreAppList = onRestoreAppList
+                onRestoreAppList = onRestoreAppList,
+                onOpenVisibilityAllowlist = { currentScreen = SandboxScreen.VISIBILITY_ALLOWLIST }
             )
+        }
+
+        SandboxScreen.VISIBILITY_ALLOWLIST -> {
+            BackHandler {
+                currentScreen = SandboxScreen.SETTINGS
+            }
+
+            VisibilityAllowlistScreen(onBackClick = { currentScreen = SandboxScreen.SETTINGS })
         }
 
         SandboxScreen.VERIFY_CURRENT_CREDENTIAL -> {
